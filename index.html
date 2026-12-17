@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tendencias del verdor por colonia</title>
+<meta name="claude:search" content="Mapa interactivo de las colonias de Tegucigalpa y Comayagüela coloreadas según la tendencia del NDVI entre 2016 y 2026. Al hacer clic en una colonia se ve su serie anual de verdor con la recta de tendencia, la pendiente y su significancia. Tiene buscador de colonias, dos formas de colorear el mapa, mapa base gris o satelital y una pestaña con la metodología.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121614);--ink:light-dark(#1e2a26,#e8ede9);--sub:light-dark(#55625c,#a7b3ad);
+  --line:light-dark(#dde3df,#2c3430);--panel:light-dark(#f4f6f4,#1a201d);
+  --dism:#a6611a;--aum:#1b7837;--sin:light-dark(#c9cecb,#4a524e);--nodata:light-dark(#ffffff,#121614);
+  --acc:#d2401f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;
+  height:100svh;display:flex;flex-direction:column}
+@media(max-width:900px){body{height:auto}}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:7px 16px;border-bottom:1px solid var(--line)}
+.wrap{max-width:1600px;margin:0 auto}
+.cab{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 24px}
+.pestanas{display:flex;gap:4px}
+.pestanas a{color:var(--ink);text-decoration:none;font-size:14px;font-weight:600;padding:8px 12px;border-radius:6px;border:1px solid var(--line);min-height:40px;display:flex;align-items:center}
+.pestanas a[aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+header h1{font-size:18px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:700px){header h1{white-space:normal}header p{display:none}
+  header .cab{grid-template-columns:1fr}header .cifras{grid-row:auto}.pestanas a{min-height:36px;padding:6px 12px}}
+header p{color:var(--sub);margin:1px 0 0;font-size:12.5px;line-height:1.3}
+.cifras{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--sub)}
+.cifra b{font:700 18px/1 "Inter Tight",sans-serif;color:var(--ink);margin-right:4px}
+@media(max-width:1100px){.cab{grid-template-columns:1fr auto}.cifras{grid-column:1/-1;grid-row:2}}
+.cifra.dism b{color:var(--dism)}.cifra.aum b{color:var(--aum)}
+</style>
+<header><div class="wrap cab">
+  <div>
+    <h1>¿Dónde disminuye el verdor en Tegucigalpa y Comayagüela?</h1>
+    <p>NDVI anual por colonia, 2016–2026 · Sentinel-2 · Sen + Mann-Kendall, p&nbsp;&lt;&nbsp;0,05 · clic en una colonia para ver su serie</p>
+  </div>
+  <div class="cifras" id="cifras"></div>
+  <nav class="pestanas" aria-label="Secciones">
+    <a href="#mapa-colonias" id="tabMapa" aria-current="page">Mapa</a>
+    <a href="#metodologia" id="tabMetodo">Metodología</a>
+  </nav>
+</div></header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;flex:1;min-height:0}
+main[hidden]{display:none}
+#mapa{position:relative;background:var(--panel);height:100%}
+.leaflet-container{background:var(--panel);font:inherit}
+.ctl{position:absolute;z-index:500;top:10px;left:10px;width:190px;max-width:calc(100% - 70px)}
+.caja{background:color-mix(in srgb,var(--bg) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;box-shadow:0 1px 4px #0002}
+.caja .nota{font-size:12px;margin-top:6px}
+.seg{display:flex;gap:4px}
+.seg button{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:4px 6px;min-height:34px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ley{display:grid;gap:3px;margin-top:8px}
+.ley div{display:flex;align-items:center;gap:8px}
+.ley i{width:16px;height:12px;border-radius:2px;border:1px solid #0002;flex:none}
+.base{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer}
+.base{display:grid;gap:2px;margin-top:8px;font-size:12px;color:var(--sub)}
+.base select{font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-height:34px;color:var(--ink)}
+.leaflet-tooltip.dist{background:none;border:0;box-shadow:none;padding:0;font:600 13px Inter,sans-serif;color:var(--ink);
+  text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 3px var(--bg)}
+.leaflet-tooltip.dist::before{display:none}
+@media(max-width:900px){main{grid-template-columns:1fr;flex:none}#mapa{height:68svh;min-height:420px}}
+@media(max-width:600px){.ctl{width:170px}.caja{padding:6px 8px;font-size:12px}}
+</style>
+<main>
+  <div id="mapa">
+    <div class="ctl">
+      <div class="caja">
+        <div class="seg" role="group" aria-label="Color del mapa">
+          <button id="modoClase" aria-pressed="true">Clase</button>
+          <button id="modoPend" aria-pressed="false">Pendiente</button>
+        </div>
+        <div class="ley" id="leyenda"></div>
+        <div class="nota" id="notaPeq"></div>
+        <label class="base">Mapa base
+          <select id="base">
+            <option value="gris">Gris claro</option>
+            <option value="sat">Satélite</option>
+            <option value="no">Ninguno</option>
+          </select></label>
+      </div>
+    </div>
+  </div>
+
+<style>
+aside{border-left:1px solid var(--line);padding:18px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+@media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line)}}
+.buscar input{width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+aside h2{font-size:26px}
+.donde{color:var(--sub);font-size:14px;margin-top:4px}
+.etiqueta{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:99px;color:#fff;margin-top:8px}
+#graf{width:100%;height:240px;display:block}
+.datos{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;margin:0}
+.datos dt{font-size:13px;color:var(--sub)}
+.datos dd{margin:0;font-weight:600;font-size:17px}
+.balance{height:14px;display:flex;border-radius:3px;overflow:hidden;background:var(--sin)}
+.nota{font-size:13px;color:var(--sub);margin:0}
+.aviso{margin-top:8px;padding:6px 10px;border-left:3px solid var(--acc);background:var(--panel)}
+.claves{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.claves i{display:inline-block;width:18px;height:0;vertical-align:middle;margin-right:6px;border-top:2px solid var(--ink)}
+.claves .k2{border-top:3px solid var(--dism)}.claves .k3{border-top:2px dotted var(--sub)}
+</style>
+  <aside id="panel" aria-live="polite">
+    <div class="buscar">
+      <label for="q" class="nota">Buscar colonia</label>
+      <input id="q" list="lista" placeholder="Escribe el nombre de una colonia" autocomplete="off">
+      <datalist id="lista"></datalist>
+    </div>
+    <div>
+      <h2 id="nombre">Cargando…</h2>
+      <div class="donde" id="donde"></div>
+      <span class="etiqueta" id="clase"></span>
+      <p class="nota aviso" id="aviso" hidden>Colonia menor de 1&nbsp;ha: quedó fuera del análisis del paper porque tiene pocos píxeles. Su tendencia es orientativa.</p>
+    </div>
+    <div>
+      <svg id="graf" role="img" aria-label="Serie anual de NDVI de la colonia"></svg>
+      <div class="nota claves"><span><i class="k1"></i>NDVI anual de la colonia</span><span><i class="k2"></i>Recta de Sen</span><span><i class="k3"></i>Promedio de las colonias</span></div>
+    </div>
+    <dl class="datos" id="datos"></dl>
+    <div>
+      <div class="nota" style="margin-bottom:6px">Superficie con tendencia significativa por píxel</div>
+      <div class="balance" id="balance"></div>
+      <div class="nota" id="balanceTxt" style="margin-top:6px"></div>
+    </div>
+  </aside>
+</main>
+
+<style>
+#metodologia{flex:1;overflow-y:auto;padding:24px 16px 40px}
+#metodologia[hidden]{display:none}
+#metodologia .wrap{max-width:780px}
+#metodologia h2{font-size:30px;margin-bottom:12px}
+#metodologia h3{font:600 19px/1.25 "Inter Tight",sans-serif;margin:26px 0 6px}
+#metodologia p,#metodologia li{max-width:70ch}
+#metodologia ul{padding-left:20px}
+.fuente{color:var(--sub);font-size:14px;border-top:1px solid var(--line);margin-top:28px;padding-top:12px}
+</style>
+<section id="metodologia" hidden><div class="wrap">
+  <h2>Metodología</h2>
+  <p>El mapa muestra si el verdor de cada colonia aumentó, disminuyó o se mantuvo entre 2016 y 2026. Es parte del estudio <i>Tendencias en el verdor de la vegetación: el caso de Tegucigalpa y Comayagüela, Honduras (2016–2026)</i>.</p>
+
+  <h3>Índice de verdor (NDVI)</h3>
+  <p>El NDVI mide cuánta vegetación verde y activa hay en un píxel. Va de −1 a 1: los valores altos corresponden a vegetación densa y los cercanos a cero, a suelo desnudo, techos y calles. Se calculó con imágenes Sentinel-2 L1C a 10&nbsp;m. Las nubes y sus sombras se quitaron con Cloud Score+.</p>
+  <ul>
+    <li>Para cada mes se tomó la mediana de las imágenes sin nubes.</li>
+    <li>El <b>NDVI anual</b> es la media de las 12 medianas mensuales. Un año sin al menos 8 meses válidos queda sin dato.</li>
+  </ul>
+
+  <h3>Valor de cada colonia</h3>
+  <p>Para cada año se promedió el NDVI de los píxeles de la colonia. Un año en que menos de la mitad de los píxeles tiene dato queda vacío. Las colonias provienen del SIMET de la AMDC (2020).</p>
+
+  <h3>Tendencia</h3>
+  <ul>
+    <li>La <b>pendiente de Sen</b> es la mediana de los cambios entre todos los pares de años. En el panel aparece como cambio por década; en el gráfico, como la recta de color.</li>
+    <li>La <b>prueba de Mann-Kendall</b> indica si la tendencia es significativa (p&nbsp;&lt;&nbsp;0,05).</li>
+    <li><b>Disminución del verdor</b>: tendencia negativa significativa. <b>Aumento del verdor</b>: tendencia positiva significativa. <b>Sin tendencia</b>: no significativa.</li>
+    <li>En el modo <b>Pendiente</b>, el mapa colorea todas las colonias según su pendiente, sea significativa o no.</li>
+  </ul>
+
+  <h3>Colonias menores de 1&nbsp;ha</h3>
+  <p>El análisis del estudio usa solo colonias de al menos 1&nbsp;ha (unos 100 píxeles), y las cifras de la cabecera se refieren a ellas. Las más pequeñas se calcularon igual, con cada píxel ponderado por la parte que cae dentro de la colonia. Se muestran en tono claro y su resultado es orientativo, porque dependen de muy pocos píxeles.</p>
+
+  <h3>Barra de superficie por píxel</h3>
+  <p>Además de la tendencia de la colonia en conjunto, se calculó la tendencia de cada píxel. La barra del panel muestra qué parte de la colonia tiene píxeles con disminución (café) y con aumento (verde) significativos. Una colonia puede no tener tendencia en conjunto aunque partes de ella pierdan verdor y otras lo ganen, porque los cambios se compensan.</p>
+
+  <h3>Gráfico de la colonia</h3>
+  <p>Los puntos son el NDVI anual de la colonia y la recta es la tendencia de Sen. La línea punteada es el promedio de todas las colonias, como referencia.</p>
+
+  <p class="fuente">Colonias y distritos: AMDC – SIMET (2020). Agua: OpenStreetMap. Mapas base: Esri. Imágenes: Copernicus Sentinel-2. Análisis: K. Wiese. <span id="gen"></span></p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="datos.js"></script>
+<script>
+{
+const D = window.DATOS;
+const $ = id => document.getElementById(id);
+const fmt = (x, n = 3) => x == null ? "—" : x.toLocaleString("es-ES", {minimumFractionDigits: n, maximumFractionDigits: n});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Color resuelto de una variable CSS (el lienzo de Leaflet no entiende light-dark())
+const sonda = document.body.appendChild(document.createElement("i"));
+sonda.style.display = "none";
+const css = v => { sonda.style.color = `var(${v})`; return getComputedStyle(sonda).color; };
+
+const CLASES = {"-1": {t: "Disminución del verdor", c: "--dism"}, "0": {t: "Sin tendencia", c: "--sin"}, "1": {t: "Aumento del verdor", c: "--aum"}};
+// Pendiente en NDVI/año: 7 clases divergentes
+const CORTES = [-0.006, -0.003, -0.001, 0.001, 0.003, 0.006];
+const PAL = ["#8c510a", "#bf812d", "#dfc27d", "#ece9e2", "#a1d99b", "#31a354", "#00441b"];
+const ETQ = ["< −0,006", "−0,006 a −0,003", "−0,003 a −0,001", "−0,001 a 0,001", "0,001 a 0,003", "0,003 a 0,006", "> 0,006"];
+
+const sinNombre = c => !c.n || /sin nombre/i.test(c.n);
+const nombreDe = c => sinNombre(c) ? "Área sin nombre" : c.n;
+const porId = new Map(D.colonias.map(c => [c.id, c]));
+const m = D.meta;
+let modo = "clase", sel = null;
+
+// --- Cifras de cabecera
+const pct = n => fmt(100 * n / m.n, 1) + " %";
+$("cifras").innerHTML = [
+  ["dism", m.n_dism, "disminución (" + pct(m.n_dism) + ")"],
+  ["aum", m.n_aum, "aumento (" + pct(m.n_aum) + ")"],
+  ["", m.n_sin, "sin tendencia"],
+  ["", m.n, "colonias ≥ " + fmt(m.min_ha, 0) + " ha"]
+].map(([c, n, t]) => `<div class="cifra ${c}"><b>${n}</b>${esc(t)}</div>`).join("");
+$("gen").textContent = "Datos generados el " + m.generado + ".";
+
+// --- Colores
+const colorClase = c => c.k == null ? css("--nodata") : css(CLASES[c.k].c);
+const colorPend = c => {
+  if (c.s == null) return css("--nodata");
+  let i = 0; while (i < CORTES.length && c.s >= CORTES[i]) i++;
+  return PAL[i];
+};
+const relleno = c => modo === "clase" ? colorClase(c) : colorPend(c);
+
+function leyenda() {
+  const filas = modo === "clase"
+    ? ["-1", "0", "1"].map(k => [css(CLASES[k].c), CLASES[k].t])
+    : PAL.map((c, i) => [c, ETQ[i]]).reverse();
+  $("notaPeq").textContent = `Tono claro: colonias < ${fmt(m.min_ha, 0)} ha (orientativo)`;
+  $("leyenda").innerHTML = (modo === "pend" ? '<div class="nota">NDVI por año</div>' : "") +
+    filas.map(([c, t]) => `<div><i style="background:${c}"></i>${esc(t)}</div>`).join("");
+}
+
+// --- Mapa
+const mapa = L.map("mapa", {zoomControl: true, preferCanvas: true, zoomSnap: 0.25, attributionControl: true});
+mapa.zoomControl.setPosition("topright");
+// Mapas base sin clave de API
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+const BASES = {
+  gris: L.tileLayer(ESRI + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    {maxZoom: 16, attribution: "Esri, HERE, Garmin, © OpenStreetMap"}),
+  sat: L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    {maxZoom: 19, attribution: "Esri, Maxar, Earthstar Geographics"})
+};
+let base = "gris";
+BASES[base].addTo(mapa);
+const lienzo = L.canvas({tolerance: 3});
+
+const estilo = f => {
+  const c = porId.get(f.properties.id);
+  const op = base === "sat" ? 0.65 : 0.85;
+  return {renderer: lienzo, weight: 0.4, color: css("--bg"), fillColor: relleno(c), fillOpacity: c.x ? op * 0.45 : op};
+};
+// Solo polígonos: de las colecciones se toman sus polígonos y se descartan puntos y líneas
+function soloPoligonos(fc) {
+  const pol = g => g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates :
+                   g.type === "GeometryCollection" ? g.geometries.flatMap(pol) : [];
+  fc.features = fc.features.flatMap(f => {
+    const p = f.geometry ? pol(f.geometry) : [];
+    return p.length ? [{...f, geometry: {type: "MultiPolygon", coordinates: p}}] : [];
+  });
+  return fc;
+}
+[D.geo_colonias, D.geo_agua, D.geo_distritos].forEach(soloPoligonos);
+const soloPol = f => f.geometry.type === "MultiPolygon";
+const capaCol = L.geoJSON(D.geo_colonias, {
+  filter: soloPol, style: estilo,
+  onEachFeature: (f, capa) => {
+    const c = porId.get(f.properties.id);
+    capa.bindTooltip(esc(nombreDe(c)), {sticky: true, direction: "top", opacity: 0.95});
+    capa.on("click", () => elegir(c.id));
+  }
+}).addTo(mapa);
+const capaPorId = new Map();
+capaCol.eachLayer(l => capaPorId.set(l.feature.properties.id, l));
+
+L.geoJSON(D.geo_agua, {filter: soloPol, style: {renderer: lienzo, weight: 0, fillColor: "#3d7cc9", fillOpacity: 0.8}, interactive: false}).addTo(mapa);
+const capaDist = L.geoJSON(D.geo_distritos, {
+  style: {renderer: lienzo, weight: 1.6, color: css("--ink"), fill: false, opacity: 0.8}, interactive: false}).addTo(mapa);
+capaDist.eachLayer(l => l.bindTooltip(esc(l.feature.properties.nombre), {permanent: true, direction: "center", className: "dist", opacity: 1}));
+mapa.fitBounds(capaCol.getBounds(), {padding: [10, 10]});
+
+function repintar() { capaCol.setStyle(estilo); resaltar(); leyenda(); dibujar(); }
+function resaltar() {
+  if (sel == null) return;
+  const l = capaPorId.get(sel);
+  if (l) { l.setStyle({weight: 3, color: css("--acc")}); l.bringToFront(); }
+}
+$("modoClase").onclick = () => { modo = "clase"; $("modoClase").setAttribute("aria-pressed", "true"); $("modoPend").setAttribute("aria-pressed", "false"); repintar(); };
+$("modoPend").onclick = () => { modo = "pend"; $("modoPend").setAttribute("aria-pressed", "true"); $("modoClase").setAttribute("aria-pressed", "false"); repintar(); };
+$("base").onchange = e => {
+  if (BASES[base]) mapa.removeLayer(BASES[base]);
+  base = e.target.value;
+  if (BASES[base]) BASES[base].addTo(mapa).bringToBack();
+  repintar();
+};
+
+// --- Buscador
+const nombres = D.colonias.filter(c => !sinNombre(c)).map(c => ({c, t: c.n + " (" + c.d + ")"})).sort((a, b) => a.t.localeCompare(b.t, "es"));
+$("lista").innerHTML = nombres.map(x => `<option value="${esc(x.t)}">`).join("");
+$("q").addEventListener("change", e => {
+  const q = e.target.value.trim().toLowerCase();
+  const x = nombres.find(x => x.t === e.target.value) ||
+            nombres.find(x => x.c.n.toLowerCase().startsWith(q)) ||
+            nombres.find(x => x.c.n.toLowerCase().includes(q)) ||
+            nombres.find(x => x.t.toLowerCase().includes(q));
+  if (x) { elegir(x.c.id, true); e.target.value = ""; e.target.blur(); }
+});
+
+// --- Panel de la colonia
+function sen(v, s) {   // intercepto de Sen: mediana de y - s·t
+  const r = v.map((y, i) => y == null ? null : y - s * m.anios[i]).filter(x => x != null).sort((a, b) => a - b);
+  const k = r.length >> 1;
+  return r.length % 2 ? r[k] : (r[k - 1] + r[k]) / 2;
+}
+function elegir(id, centrar) {
+  const anterior = sel;
+  sel = id;
+  if (anterior != null) { const l = capaPorId.get(anterior); if (l) l.setStyle({weight: 0.4, color: css("--bg")}); }
+  resaltar();
+  const c = porId.get(id);
+  if (centrar) mapa.fitBounds(capaPorId.get(id).getBounds(), {maxZoom: 15, padding: [40, 40]});
+  $("nombre").textContent = nombreDe(c);
+  $("donde").textContent = "Distrito " + c.d + " · " + (c.a < 0.1 ? "< 0,1" : fmt(c.a, 1)) + " ha";
+  $("aviso").hidden = !c.x;
+  const cl = c.k == null ? {t: "Sin datos suficientes", c: "--sin"} : CLASES[c.k];
+  $("clase").textContent = cl.t;
+  $("clase").style.background = css(cl.c);
+  $("clase").style.color = c.k === 0 || c.k == null ? css("--ink") : "#fff";
+  const dec = c.s == null ? null : c.s * 10;
+  $("datos").innerHTML = [
+    ["Cambio por década", dec == null ? "—" : (dec > 0 ? "+" : "") + fmt(dec, 3) + " NDVI"],
+    ["Valor p (Mann-Kendall)", c.p == null ? "—" : (c.p < 0.001 ? "< 0,001" : fmt(c.p, 3))],
+    ["NDVI medio", fmt(c.v.filter(x => x != null).reduce((a, b) => a + b, 0) / c.v.filter(x => x != null).length, 2)],
+    ["τ de Kendall", fmt(c.t, 2)]
+  ].map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${esc(v)}</dd></div>`).join("");
+  const g = c.g ?? 0, l = c.l ?? 0;
+  $("balance").innerHTML = `<span style="width:${l}%;background:var(--dism)"></span><span style="width:${g}%;background:var(--aum);margin-left:auto"></span>`;
+  $("balanceTxt").textContent = c.g == null ? "Sin dato por píxel para esta colonia"
+    : `${fmt(l, 1)} % del área disminuye · ${fmt(g, 1)} % aumenta`;
+  dibujar();
+}
+
+// --- Gráfico SVG de la serie
+const svg = $("graf");
+function dibujar() {
+  if (sel == null) return;
+  const c = porId.get(sel), W = svg.clientWidth, H = svg.clientHeight;
+  const M = {l: 42, r: 12, t: 10, b: 26};
+  const xs = m.anios, vals = c.v.concat(m.media_colonias).filter(x => x != null);
+  let y0 = Math.min(...vals), y1 = Math.max(...vals);
+  const pad = Math.max(0.02, (y1 - y0) * 0.15); y0 -= pad; y1 += pad;
+  const X = a => M.l + (a - xs[0]) / (xs.at(-1) - xs[0]) * (W - M.l - M.r);
+  const Y = v => M.t + (1 - (v - y0) / (y1 - y0)) * (H - M.t - M.b);
+  const ink = css("--ink"), sub = css("--sub"), line = css("--line");
+  const nT = 4, ticks = Array.from({length: nT + 1}, (_, i) => y0 + (y1 - y0) * i / nT);
+  let s = ticks.map(t => `<line x1="${M.l}" x2="${W - M.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="${line}"/>` +
+    `<text x="${M.l - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="12" fill="${sub}">${fmt(t, 2)}</text>`).join("");
+  const paso = W < 460 ? 2 : 1;
+  s += xs.filter((a, i) => i % paso === 0).map(a =>
+    `<text x="${X(a)}" y="${H - 6}" text-anchor="middle" font-size="12" fill="${sub}">${paso === 2 ? "’" + String(a).slice(2) : a}</text>`).join("");
+  const traza = v => v.map((y, i) => y == null ? null : `${X(xs[i])},${Y(y)}`).filter(Boolean).join(" ");
+  s += `<polyline points="${traza(m.media_colonias)}" fill="none" stroke="${sub}" stroke-width="1.5" stroke-dasharray="2 3"/>`;
+  s += `<polyline points="${traza(c.v)}" fill="none" stroke="${ink}" stroke-width="1.6"/>`;
+  s += c.v.map((y, i) => y == null ? "" : `<circle cx="${X(xs[i])}" cy="${Y(y)}" r="3.5" fill="${ink}"><title>${xs[i]}: ${fmt(y, 3)}</title></circle>`).join("");
+  if (c.s != null) {
+    const b = sen(c.v, c.s), col = c.k === -1 ? css("--dism") : c.k === 1 ? css("--aum") : sub;
+    s += `<line x1="${X(xs[0])}" y1="${Y(b + c.s * xs[0])}" x2="${X(xs.at(-1))}" y2="${Y(b + c.s * xs.at(-1))}" stroke="${col}" stroke-width="2.5"/>`;
+  }
+  svg.innerHTML = s;
+}
+const ro = new ResizeObserver(dibujar); ro.observe(svg);
+new MutationObserver(repintar).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+
+// Pestañas: #mapa-colonias (por defecto) y #metodologia
+function vista() {
+  const met = location.hash === "#metodologia";
+  document.querySelector("main").hidden = met;
+  $("metodologia").hidden = !met;
+  $("tabMapa").toggleAttribute("aria-current", !met);
+  $("tabMetodo").toggleAttribute("aria-current", met);
+  if (met) $("tabMetodo").setAttribute("aria-current", "page"); else $("tabMapa").setAttribute("aria-current", "page");
+  if (!met) { mapa.invalidateSize(); dibujar(); }
+}
+addEventListener("hashchange", vista);
+vista();
+
+// Abre con la colonia de mayor disminución significativa (de al menos 5 ha)
+const inicio = D.colonias.filter(c => c.k === -1 && c.a >= 5 && !c.x && !sinNombre(c)).sort((a, b) => a.s - b.s)[0] || D.colonias[0];
+leyenda();
+elegir(inicio.id);
+
+addEventListener("claude:export", e => e.detail.setRows("#panel", D.colonias.map(c => ({
+  Colonia: c.n, Distrito: c.d, "Área (ha)": c.a, "Pendiente (NDVI/año)": c.s, "Valor p": c.p,
+  Tendencia: c.k == null ? "Sin datos" : CLASES[c.k].t, "En el análisis": c.x ? "No (< 1 ha)" : "Sí"}))));
+}
+</script>
+</body>
+</html>
